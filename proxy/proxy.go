@@ -775,6 +775,12 @@ func CopyRawConnIfExist(ctx context.Context, readerConn net.Conn, writerConn net
 			if inTimer != nil {
 				inTimer.SetTimeout(24 * time.Hour)
 			}
+			if statWriter != nil {
+				if meter, ok := statWriter.Counter.(interface{ SetSplicing(bool) }); ok {
+					meter.SetSplicing(true)
+					defer meter.SetSplicing(false)
+				}
+			}
 			w, err := tc.ReadFrom(readerConn)
 			if readCounter != nil {
 				readCounter.Add(w) // outbound stats

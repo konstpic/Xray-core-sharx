@@ -180,7 +180,10 @@ func (d *DefaultDispatcher) getLink(ctx context.Context) (*transport.Link, *tran
 		}
 
 		if p.Stats.UserOnline {
-			trackOnlineIP(ctx, d.stats, user.Email, sessionInbound.Source.Address.String())
+			if flow := trackOnlineIP(ctx, d.stats, user.Email, sessionInbound.Source.Address.String()); flow != nil {
+				inboundLink.Writer = meterWriter(inboundLink.Writer, flow, true)
+				outboundLink.Writer = meterWriter(outboundLink.Writer, flow, false)
+			}
 		}
 	}
 
@@ -214,19 +217,34 @@ func WrapLink(ctx context.Context, policyManager policy.Manager, statsManager st
 			}
 		}
 		if p.Stats.UserOnline {
-			trackOnlineIP(ctx, statsManager, user.Email, sessionInbound.Source.Address.String())
+			if flow := trackOnlineIP(ctx, statsManager, user.Email, sessionInbound.Source.Address.String()); flow != nil {
+				r := link.Reader.(*buf.TimeoutWrapperReader)
+				r.Counter = flow.Meter(r.Counter, true)
+				link.Writer = meterWriter(link.Writer, flow, false)
+			}
 		}
 	}
 
 	return link
 }
 
-func trackOnlineIP(ctx context.Context, sm stats.Manager, email, ip string) {
+func trackOnlineIP(ctx context.Context, sm stats.Manager, email, ip string) *stats.Session {
 	name := "user>>>" + email + ">>>online"
 	if om, _ := sm.GetOrRegisterOnlineMap(name); om != nil {
+		if sessions, ok := om.(stats.SessionMap); ok {
+			return sessions.BeginSession(ctx, ip)
+		}
 		om.AddIP(ip)
 		context.AfterFunc(ctx, func() { om.RemoveIP(ip) })
 	}
+	return nil
+}
+
+func meterWriter(w buf.Writer, flow *stats.Session, up bool) buf.Writer {
+	if sw, ok := w.(*SizeStatWriter); ok {
+		return &SizeStatWriter{Counter: flow.Meter(sw.Counter, up), Writer: sw.Writer}
+	}
+	return &SizeStatWriter{Counter: flow.Meter(nil, up), Writer: w}
 }
 
 func (d *DefaultDispatcher) shouldOverride(ctx context.Context, result SniffResult, request session.SniffingRequest, destination net.Destination) bool {

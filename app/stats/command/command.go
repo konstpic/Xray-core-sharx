@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/xtls/xray-core/app/stats/command/sharx"
 	"github.com/xtls/xray-core/common"
 	"github.com/xtls/xray-core/core"
 	feature_stats "github.com/xtls/xray-core/features/stats"
@@ -214,6 +215,7 @@ type service struct {
 func (s *service) Register(server *grpc.Server) {
 	ss := NewStatsServer(s.statsManager)
 	RegisterStatsServiceServer(server, ss)
+	sharx.RegisterSessionServiceServer(server, &sessionServer{manager: s.statsManager})
 
 	// For compatibility purposes
 	vCoreDesc := StatsService_ServiceDesc
