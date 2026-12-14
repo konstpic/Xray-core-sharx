@@ -1,0 +1,50 @@
+name: Publish SharX Linux core
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing SharX release tag
+        required: true
+        type: string
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/sharx'
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify release ancestry and select sources
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-sharx\.[0-9]+$ ]]
+          git merge-base --is-ancestor "refs/tags/$TAG" HEAD
+          cp "release-notes/$TAG.md" "$RUNNER_TEMP/notes.md"
+          git checkout --detach "refs/tags/$TAG"
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.5'
+      - run: go test -race ./app/stats/... ./app/dispatcher
+      - run: go test ./transport/internet/splithttp
+      - name: Build Linux binaries
+        run: |
+          set -euo pipefail
+          mkdir dist
+          for arch in amd64 arm64; do
+            name=64
+            if [[ "$arch" == arm64 ]]; then name=arm64-v8a; fi
+            CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -mod=readonly -trimpath -buildvcs=false \
+              -ldflags "-s -w -X github.com/xtls/xray-core/core.build=${TAG#*-}" -o "$RUNNER_TEMP/xray" ./main
+            zip -j "dist/Xray-linux-$name.zip" "$RUNNER_TEMP/xray"
+          done
+          cd dist
+          sha256sum *.zip > SHA256SUMS
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md" dist/*
