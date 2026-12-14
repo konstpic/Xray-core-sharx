@@ -46,6 +46,7 @@ func (om *OnlineMap) AddIP(ip string) {
 	defer om.access.Unlock()
 	om.addLocked(ip, now)
 }
+
 func (om *OnlineMap) addLocked(ip string, now int64) {
 	if e, ok := om.entries[ip]; ok {
 		e.refCount++
@@ -66,6 +67,7 @@ func (om *OnlineMap) RemoveIP(ip string) {
 	defer om.access.Unlock()
 	om.removeLocked(ip)
 }
+
 func (om *OnlineMap) removeLocked(ip string) {
 	e, ok := om.entries[ip]
 	if !ok {

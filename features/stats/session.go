@@ -60,12 +60,14 @@ func (m *sessionMeter) Add(n int64) int64 {
 	}
 	return v
 }
+
 func (m *sessionMeter) Value() int64 {
 	if m.Counter != nil {
 		return m.Counter.Value()
 	}
 	return m.bytes.Load()
 }
+
 func (m *sessionMeter) Set(n int64) int64 {
 	if m.Counter != nil {
 		return m.Counter.Set(n)
